@@ -183,12 +183,35 @@
       if (!active && typeof ctx.getPresetName === 'function') active = ctx.getPresetName();
     } catch (e) { log('presets', e); }
 
-    var activeWorld = [];
+    var worldInfo = [];
     try {
-      var meta = ctx.chat_metadata || {};
-      var world = meta.world_info || meta.worldInfo;
-      if (world) activeWorld = [String(world)];
-    } catch (e) {}
+      var names = ctx.world_names || window.world_names || [];
+      var user = ctx.power_user || window.power_user || {};
+      var disabled = Array.isArray(user.world_info_disabled) ? user.world_info_disabled : [];
+      for (var wi = 0; wi < names.length; wi++) {
+        var item = names[wi];
+        var name = typeof item === 'string' ? item : (item && item.name);
+        if (!name) continue;
+        var enabled;
+        if (item && typeof item === 'object' && typeof item.enabled === 'boolean') {
+          enabled = item.enabled;
+        } else {
+          enabled = disabled.indexOf(name) < 0;
+        }
+        worldInfo.push({ name: String(name), enabled: !!enabled });
+      }
+    } catch (e) { log('worldinfo', e); }
+
+    var activeWorld = worldInfo
+      .filter(function (w) { return w.enabled; })
+      .map(function (w) { return w.name; });
+    if (!activeWorld.length) {
+      try {
+        var meta = ctx.chat_metadata || ctx.chatMetadata || {};
+        var world = meta.world_info || meta.worldInfo;
+        if (world) activeWorld = [String(world)];
+      } catch (e) {}
+    }
 
     var personas = [];
     try {
@@ -202,12 +225,70 @@
       if (ctx.name1) personas.unshift(ctx.name1);
     } catch (e) {}
 
+    var authorNote = '';
+    var authorNoteDepth = 4;
+    try {
+      var meta2 = ctx.chatMetadata || ctx.chat_metadata || {};
+      authorNote = String(meta2.note_prompt || '');
+      if (typeof meta2.note_depth === 'number') authorNoteDepth = meta2.note_depth;
+    } catch (e) {}
+
+    var streamingEnabled = true;
+    var contextLength = 8192;
+    try {
+      var completion = ctx.chatCompletionSettings || window.oai_settings || {};
+      if (typeof completion.stream_openai === 'boolean') {
+        streamingEnabled = completion.stream_openai;
+      }
+      if (typeof ctx.streamingEnabled === 'boolean') streamingEnabled = ctx.streamingEnabled;
+      if (typeof completion.openai_max_context === 'number') {
+        contextLength = completion.openai_max_context;
+      }
+    } catch (e) {}
+
     post('PRESETS_SYNC', {
       activePreset: active,
       presets: presets,
       activeWorldInfo: activeWorld,
-      personas: Array.from(new Set(personas)).slice(0, 50)
+      worldInfo: worldInfo.slice(0, 200),
+      personas: Array.from(new Set(personas)).slice(0, 50),
+      authorNote: authorNote,
+      authorNoteDepth: authorNoteDepth,
+      streamingEnabled: streamingEnabled,
+      contextLength: contextLength
     });
+  }
+
+  function emitQuickReplies() {
+    if (!ctx) return;
+    var list = [];
+    try {
+      var manager = ctx.quickReplyManager || window.quickReplyManager;
+      if (manager && typeof manager.getQuickReplies === 'function') {
+        list = manager.getQuickReplies() || [];
+      } else if (manager && Array.isArray(manager.quickReplies)) {
+        list = manager.quickReplies;
+      } else if (Array.isArray(ctx.quickReplies)) {
+        list = ctx.quickReplies;
+      }
+    } catch (e) { log('quickreplies', e); }
+    if (list && !Array.isArray(list) && typeof list === 'object') {
+      list = Object.keys(list).map(function (key) { return list[key]; });
+    }
+    if (!Array.isArray(list)) list = [];
+    var mapped = [];
+    for (var i = 0; i < list.length && mapped.length < 30; i++) {
+      var q = list[i] || {};
+      var label = String(q.label || q.name || q.mes || '').trim();
+      var command = String(q.mes || q.command || q.value || '').trim();
+      if (!label) continue;
+      mapped.push({
+        label: label.slice(0, 60),
+        command: command.slice(0, 500),
+        autoSend: !!q.autoSend
+      });
+    }
+    post('QUICK_REPLIES_SYNC', { quickReplies: mapped });
   }
 
   function emitReady() {
@@ -220,6 +301,7 @@
     emitCharacters();
     emitChatLoaded();
     emitPresets();
+    emitQuickReplies();
   }
 
   function setGenerating(value, reason) {
@@ -298,8 +380,8 @@
     on(et.CHARACTER_EDITED, function () { emitCharacters(); });
     on(et.CHARACTER_DELETED, function () { emitCharacters(); });
     on(et.CHARACTER_DUPLICATED, function () { emitCharacters(); });
-    on(et.WORLDINFO_SETTINGS_UPDATED, function () { emitPresets(); });
-    on(et.SETTINGS_UPDATED, function () { emitPresets(); });
+    on(et.WORLDINFO_SETTINGS_UPDATED, function () { emitPresets(); emitQuickReplies(); });
+    on(et.SETTINGS_UPDATED, function () { emitPresets(); emitQuickReplies(); });
     ['STREAM_TOKEN_RECEIVED', 'STREAM_TOKEN', 'STREAMING_TOKEN'].forEach(function (key) {
       if (et[key]) on(et[key], emitStreamToken);
     });
@@ -339,12 +421,38 @@
     try { el.click(); return true; } catch (e) { return false; }
   }
 
+  function openChatFile(chatFile, characterId) {
+    if (!chatFile || chatFile === characterId) return;
+    try {
+      if (typeof ctx.openChat === 'function') {
+        Promise.resolve(ctx.openChat(chatFile)).catch(function () {});
+        return;
+      }
+    } catch (e) { log('openChat', e); }
+    try {
+      if (typeof window.openChat === 'function') { window.openChat(chatFile); return; }
+    } catch (e) { log('window.openChat', e); }
+    try {
+      if (typeof ctx.executeSlashCommandsWithOptions === 'function') {
+        Promise.resolve(ctx.executeSlashCommandsWithOptions('/chat ' + chatFile)).catch(function () {});
+      }
+    } catch (e) { log('openChat slash', e); }
+  }
+
   function selectCharacter(payload) {
     if (!ctx) return false;
     var id = String(payload.characterId || '');
+    var chatFile = String(payload.chatFile || '');
+    var afterSelect = function () { openChatFile(chatFile, id); };
     try {
-      if (typeof ctx.selectCharacterById === 'function') { ctx.selectCharacterById(id); return true; }
-      if (typeof window.selectCharacterById === 'function') { window.selectCharacterById(id); return true; }
+      if (typeof ctx.selectCharacterById === 'function') {
+        Promise.resolve(ctx.selectCharacterById(id)).then(afterSelect).catch(function () {});
+        return true;
+      }
+      if (typeof window.selectCharacterById === 'function') {
+        Promise.resolve(window.selectCharacterById(id)).then(afterSelect).catch(function () {});
+        return true;
+      }
     } catch (e) { log('selectCharacterById', e); }
     var chars = Array.isArray(ctx.characters) ? ctx.characters : [];
     var index = -1;
@@ -354,7 +462,9 @@
     if (index < 0) return false;
     var el = document.querySelector('#rm_print_characters_block .character_select[chid="' + index + '"]') ||
              document.querySelector('#rm_print_characters_block [data-chid="' + index + '"]');
-    return clickIf(el);
+    var clicked = clickIf(el);
+    if (clicked) setTimeout(afterSelect, 400);
+    return clicked;
   }
 
   function attachImages(attachments) {
@@ -381,10 +491,12 @@
   function sendMessage(payload) {
     if (!ctx) return false;
     var text = String(payload.text || '');
-    if (!text) return false;
-    attachImages(payload.attachments);
+    var attachments = payload.attachments;
+    var hasAttachments = Array.isArray(attachments) && attachments.length > 0;
+    if (!text && !hasAttachments) return false;
+    if (hasAttachments) attachImages(attachments);
     try {
-      if (typeof ctx.sendMessageAsUser === 'function') {
+      if (text && typeof ctx.sendMessageAsUser === 'function') {
         ctx.sendMessageAsUser(text);
         return true;
       }
@@ -510,6 +622,7 @@
         meta.note_prompt = note;
         meta.note_depth = depth;
         if (typeof ctx.saveMetadata === 'function') ctx.saveMetadata();
+        emitPresets();
         return true;
       }
     } catch (e) { log('authorNote', e); }
@@ -535,15 +648,73 @@
       if (Array.isArray(worlds)) {
         for (var i = 0; i < worlds.length; i++) {
           var w = worlds[i];
-          if (w && (w.name === name || w === name)) {
-            if (typeof w === 'object') w.enabled = enabled;
-            if (typeof ctx.saveSettings === 'function') ctx.saveSettings();
-            return true;
+          if (w && typeof w === 'object' && w.name === name && 'enabled' in w) {
+            w.enabled = enabled;
           }
         }
       }
+      var user = ctx.power_user || window.power_user;
+      if (user) {
+        if (!Array.isArray(user.world_info_disabled)) user.world_info_disabled = [];
+        var index = user.world_info_disabled.indexOf(name);
+        if (enabled && index >= 0) user.world_info_disabled.splice(index, 1);
+        if (!enabled && index < 0) user.world_info_disabled.push(name);
+      }
+      if (typeof ctx.saveSettings === 'function') ctx.saveSettings();
+      emitPresets();
+      return true;
     } catch (e) { log('worldInfo', e); }
     return false;
+  }
+
+  function setStreaming(payload) {
+    if (!ctx) return false;
+    var enabled = !!payload.enabled;
+    try {
+      var completion = ctx.chatCompletionSettings || window.oai_settings;
+      if (completion && 'stream_openai' in completion) completion.stream_openai = enabled;
+      if ('streamingEnabled' in ctx) ctx.streamingEnabled = enabled;
+      if (typeof ctx.saveSettings === 'function') ctx.saveSettings();
+      emitPresets();
+      return true;
+    } catch (e) { log('setStreaming', e); }
+    return false;
+  }
+
+  function setContextLength(payload) {
+    if (!ctx) return false;
+    var value = typeof payload.value === 'number' ? payload.value : parseInt(payload.value, 10);
+    if (!isFinite(value) || value <= 0) return false;
+    try {
+      var completion = ctx.chatCompletionSettings || window.oai_settings;
+      if (completion) completion.openai_max_context = value;
+      if (typeof ctx.saveSettings === 'function') ctx.saveSettings();
+      emitPresets();
+      return true;
+    } catch (e) { log('setContextLength', e); }
+    return false;
+  }
+
+  function setExtensionMode(payload) {
+    var id = 'tavernite-extension-mode';
+    var existing = document.getElementById(id);
+    if (!payload.enabled) {
+      if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+      return true;
+    }
+    var css = String(payload.css || '');
+    if (!css) return false;
+    if (!existing) {
+      existing = document.createElement('style');
+      existing.id = id;
+      (document.head || document.documentElement).appendChild(existing);
+    }
+    existing.textContent = css;
+    try {
+      var target = document.getElementById('extensions_settings');
+      if (target) target.scrollTop = 0;
+    } catch (e) {}
+    return true;
   }
 
   var handlers = {
@@ -559,8 +730,12 @@
     UPDATE_AUTHOR_NOTE: updateAuthorNote,
     SET_PRESET: setPreset,
     TOGGLE_WORLD_INFO: toggleWorldInfo,
+    SET_STREAMING: setStreaming,
+    SET_CONTEXT_LENGTH: setContextLength,
+    SET_EXTENSION_MODE: setExtensionMode,
     REQUEST_CHARACTERS: function () { emitCharacters(); return true; },
-    REQUEST_CURRENT_CHAT: function () { emitChatLoaded(); return true; }
+    REQUEST_CURRENT_CHAT: function () { emitChatLoaded(); return true; },
+    REQUEST_QUICK_REPLIES: function () { emitQuickReplies(); return true; }
   };
 
   window.__taverniteReceive = function (json) {

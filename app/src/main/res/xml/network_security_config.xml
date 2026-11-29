@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
+    <!--
+      The hidden engine only ever loads http://127.0.0.1:<port>. Cleartext is
+      nevertheless allowed app-wide because the loopback proxy forwards to
+      LAN SillyTavern servers that commonly expose plain HTTP (and OkHttp
+      enforces this policy for its own connections). Users can still pin a
+      self-signed CA or use HTTPS endpoints.
+    -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">127.0.0.1</domain>
         <domain includeSubdomains="false">localhost</domain>

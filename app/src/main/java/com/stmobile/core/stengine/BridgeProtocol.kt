@@ -3,6 +3,8 @@ package com.stmobile.core.stengine
 import com.stmobile.core.model.Character
 import com.stmobile.core.model.Message
 import com.stmobile.core.model.MessageRole
+import com.stmobile.core.model.QuickReply
+import com.stmobile.core.model.WorldInfo
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -130,7 +132,34 @@ object BridgeProtocol {
                     activeWorldInfo = p["activeWorldInfo"]?.jsonArray
                         ?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList(),
                     personas = p["personas"]?.jsonArray
-                        ?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
+                        ?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList(),
+                    worldInfo = p["worldInfo"]?.jsonArray?.mapNotNull { el ->
+                        runCatching {
+                            val obj = el.jsonObject
+                            val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+                            WorldInfo(
+                                name = name,
+                                enabled = obj["enabled"]?.jsonPrimitive?.booleanOrNull ?: true
+                            )
+                        }.getOrNull()
+                    } ?: emptyList(),
+                    authorNote = p["authorNote"]?.jsonPrimitive?.contentOrNull,
+                    authorNoteDepth = p["authorNoteDepth"]?.jsonPrimitive?.intOrNull,
+                    streamingEnabled = p["streamingEnabled"]?.jsonPrimitive?.booleanOrNull,
+                    contextLength = p["contextLength"]?.jsonPrimitive?.intOrNull
+                )
+                "QUICK_REPLIES_SYNC" -> EngineEvent.QuickRepliesSync(
+                    p["quickReplies"]?.jsonArray?.mapNotNull { el ->
+                        runCatching {
+                            val obj = el.jsonObject
+                            val label = obj["label"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+                            QuickReply(
+                                label = label,
+                                command = obj["command"]?.jsonPrimitive?.contentOrNull ?: "",
+                                autoSend = obj["autoSend"]?.jsonPrimitive?.booleanOrNull ?: false
+                            )
+                        }.getOrNull()
+                    } ?: emptyList()
                 )
                 "SLASH_RESULT" -> EngineEvent.SlashResult(
                     requestId = envelope.requestId,

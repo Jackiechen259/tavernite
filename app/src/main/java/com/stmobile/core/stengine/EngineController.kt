@@ -87,4 +87,8 @@ class EngineController @Inject constructor(
     fun restoreToEngineHost() = engine.restoreToEngineHost()
 
     fun proxyPort(): Int = proxy.port.value
+
+    fun cacheBytes(): Long = proxy.cacheBytes()
+
+    fun clearCache() = proxy.clearCache()
 }

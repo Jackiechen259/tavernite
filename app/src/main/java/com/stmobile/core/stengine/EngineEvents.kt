@@ -2,6 +2,8 @@ package com.stmobile.core.stengine
 
 import com.stmobile.core.model.Character
 import com.stmobile.core.model.Message
+import com.stmobile.core.model.QuickReply
+import com.stmobile.core.model.WorldInfo
 
 sealed interface EngineEvent {
     data class Ready(val version: String?, val currentUser: String?) : EngineEvent
@@ -23,8 +25,14 @@ sealed interface EngineEvent {
         val activePreset: String?,
         val presets: List<String>,
         val activeWorldInfo: List<String>,
-        val personas: List<String>
+        val personas: List<String>,
+        val worldInfo: List<WorldInfo> = emptyList(),
+        val authorNote: String? = null,
+        val authorNoteDepth: Int? = null,
+        val streamingEnabled: Boolean? = null,
+        val contextLength: Int? = null
     ) : EngineEvent
+    data class QuickRepliesSync(val quickReplies: List<QuickReply>) : EngineEvent
     data class SlashResult(val requestId: String?, val ok: Boolean, val output: String?) : EngineEvent
     data class EngineError(val message: String) : EngineEvent
     data class Unknown(val type: String, val raw: String) : EngineEvent
@@ -46,4 +54,8 @@ object EngineCommand {
     const val TOGGLE_WORLD_INFO = "TOGGLE_WORLD_INFO"
     const val REQUEST_CHARACTERS = "REQUEST_CHARACTERS"
     const val REQUEST_CURRENT_CHAT = "REQUEST_CURRENT_CHAT"
+    const val REQUEST_QUICK_REPLIES = "REQUEST_QUICK_REPLIES"
+    const val SET_STREAMING = "SET_STREAMING"
+    const val SET_CONTEXT_LENGTH = "SET_CONTEXT_LENGTH"
+    const val SET_EXTENSION_MODE = "SET_EXTENSION_MODE"
 }

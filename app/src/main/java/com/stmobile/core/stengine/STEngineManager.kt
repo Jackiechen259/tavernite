@@ -58,6 +58,7 @@ class STEngineManager @Inject constructor(
     private var webView: WebView? = null
     private var engineHost: ViewGroup? = null
     private var localOrigin: String = ""
+    private var pendingUrl: String? = null
     private var chatId: String = ""
     private var bridgeScript: String? = null
 
@@ -75,11 +76,13 @@ class STEngineManager @Inject constructor(
             val view = createWebView(localOrigin)
             webView = view
             host.addView(view, 1, 1)
+            pendingUrl?.let { view.loadUrl(it) }
         }
     }
 
     fun load(url: String) {
         val origin = originRule(url)
+        pendingUrl = url
         mainHandler.post {
             if (origin != localOrigin) {
                 localOrigin = origin
@@ -119,6 +122,7 @@ class STEngineManager @Inject constructor(
 
     fun reset() {
         chatId = ""
+        pendingUrl = null
         mainHandler.post {
             webView?.loadUrl("about:blank")
             _status.value = EngineStatus()
@@ -130,6 +134,9 @@ class STEngineManager @Inject constructor(
             val view = webView ?: return@post
             (view.parent as? ViewGroup)?.removeView(view)
             view.alpha = 1f
+            view.isClickable = true
+            view.isFocusable = true
+            view.isFocusableInTouchMode = true
             container.addView(
                 view,
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -144,6 +151,8 @@ class STEngineManager @Inject constructor(
             val host = engineHost ?: return@post
             (view.parent as? ViewGroup)?.removeView(view)
             view.alpha = 0f
+            view.isClickable = false
+            view.isFocusable = false
             host.addView(view, 1, 1)
         }
     }

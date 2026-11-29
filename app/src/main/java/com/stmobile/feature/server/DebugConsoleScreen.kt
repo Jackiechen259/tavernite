@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
@@ -65,11 +66,19 @@ fun DebugConsoleScreen(
     onSend: () -> Unit,
     onStop: () -> Unit,
     onRequestCharacters: () -> Unit,
-    onClearLog: () -> Unit
+    onClearLog: () -> Unit,
+    onBack: (() -> Unit)? = null
 ) {
     Scaffold(
         topBar = {
             TopAppBar(
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "返回")
+                        }
+                    }
+                },
                 title = {
                     Column {
                         Text("Engine Lab", style = MaterialTheme.typography.titleLarge)

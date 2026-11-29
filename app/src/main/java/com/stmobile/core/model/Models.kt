@@ -79,6 +79,14 @@ data class EndpointHealth(
     val error: String? = null
 )
 
+data class WorldInfo(val name: String, val enabled: Boolean = true)
+
+data class QuickReply(
+    val label: String,
+    val command: String,
+    val autoSend: Boolean = false
+)
+
 enum class ReadingMode { BUBBLE, NOVEL }
 
 enum class ThemeMode { SYSTEM, DARK, LIGHT }

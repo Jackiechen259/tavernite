@@ -143,6 +143,9 @@ class DebugViewModel @Inject constructor(
             is EngineEvent.PresetsSync -> {
                 log("Presets synchronized (${event.presets.size} presets, active=${event.activePreset})")
             }
+            is EngineEvent.QuickRepliesSync -> {
+                log("Quick replies synchronized: ${event.quickReplies.size}")
+            }
             is EngineEvent.SlashResult -> log("Slash result ok=${event.ok} output=${event.output ?: "-"}")
             is EngineEvent.EngineError -> {
                 _state.update { it.copy(error = event.message) }
