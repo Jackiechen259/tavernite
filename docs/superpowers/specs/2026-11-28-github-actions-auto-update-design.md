@@ -83,7 +83,7 @@ Tavernite 通过 GitHub Release 分发 APK。当前每次发版都要手动构�
   3. 发布门禁：
      - `git fetch origin main` 后用 `git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD` 确认 tag 指向 `main` 历史；仓库只有 main，禁止从任意分支直接发版。
      - 用 `gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name` 读取当前 latest；若存在且新 `versionCode` 不大于它则失败。`releases/latest` 按创建时间排序，这道检查防止晚到的低版本 tag 抢占 latest、让客户端错过真正的更新。没有任何 Release 时跳过比较。
-  4. `actions/setup-java@v4`（temurin 17）、`android-actions/setup-android@v3`、`gradle/actions/setup-gradle@v4`。
+  4. `actions/setup-java@v5`（temurin 17）、`gradle/actions/setup-gradle@v4`。GitHub 托管的 `ubuntu-latest` 已自带 Android SDK，不需要 `android-actions/setup-android@v3`；该 action 会尝试安装已从 SDK 仓库移除的 `tools` 包并导致构建失败。
   5. 读取 4 个 secrets；任一缺失则报错退出。把 `RELEASE_KEYSTORE_BASE64` 解码到 `$RUNNER_TEMP/release.jks`。
   6. `./gradlew :app:testDebugUnitTest`（发版前的回归门禁）。
   7. `./gradlew :app:assembleRelease -PversionName=... -PversionCode=...`，签名参数通过环境变量传入（见 §9）。
